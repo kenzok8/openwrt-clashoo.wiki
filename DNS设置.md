@@ -4,6 +4,123 @@ Clashoo 的 DNS 设置分两层：一层是代理核心自己怎么解析域名�
 
 这两个设置经常被混淆，尤其是 IPv6 相关选项。
 
+## 三类 DNS 设置分别是什么
+
+Clashoo 的 DNS 页面可以先按三块理解：基础 DNS、上游 DNS、分流 DNS。
+
+| 区域 | 它管什么 | 你可以怎么理解 |
+|---|---|---|
+| 基础 DNS | 内核 DNS 功能本身怎么工作 | 先决定“Clashoo 要不要接管 DNS、监听哪个端口、用 Fake-IP 还是 Redir-Host、要不要解析 IPv6、Fake-IP 网段是什么” |
+| 上游 DNS | Clashoo 解析域名时去问谁 | 决定“国内域名问阿里/腾讯，国外域名问 Cloudflare/Google，节点域名问哪个 DNS” |
+| 分流 DNS | 什么域名该走哪个上游 DNS | 决定“`geosite:cn` 走国内 DNS，`geosite:geolocation-!cn` 走国外 DNS” |
+
+一句话：
+
+```text
+基础 DNS 决定 DNS 系统怎么开；
+上游 DNS 决定可以问哪些 DNS；
+分流 DNS 决定不同域名分别问哪个 DNS。
+```
+
+## 基础 DNS 是什么
+
+基础 DNS 是 Clashoo 内核 DNS 的总开关和基础行为。
+
+它主要决定：
+
+- DNS 模块是否启用
+- DNS 监听端口
+- 使用 Fake-IP 还是 Redir-Host
+- Fake-IP 使用哪个虚拟网段
+- 是否解析 IPv6 地址
+- 是否强制接管客户端 DNS
+- 是否写入 ECS 客户端子网
+
+如果基础 DNS 配错，后面的上游 DNS 和分流 DNS 即使写对，也可能不会正常工作。
+
+## 上游 DNS 是什么
+
+上游 DNS 是 Clashoo 真正拿去查询域名的 DNS 服务器。
+
+Clashoo 默认把上游 DNS 分角色：
+
+- 国内上游 DNS：用于解析国内域名
+- 国外加密 DNS：用于解析国外域名，降低 DNS 污染
+- 节点域名解析专用：用于解析代理节点服务器域名
+- 直连域名解析：用于明确直连的域名
+- Bootstrap DNS：用于解析 DoH / DoT / DoQ 服务器本身
+
+上游 DNS 不是越多越好。太多反而更难排查。默认值已经覆盖普通使用场景。
+
+## 分流 DNS 是什么
+
+分流 DNS 是“域名匹配规则”和“上游 DNS”的对应关系。
+
+例如默认策略：
+
+```text
+geosite:cn              -> 国内 DNS
+geosite:geolocation-!cn -> 国外加密 DNS
+```
+
+也就是说：
+
+- 国内域名用国内 DNS，尽量拿到国内 CDN IP
+- 非中国域名用国外 DNS，降低污染概率
+
+分流 DNS 不负责代理流量本身，它只决定域名解析时问哪个 DNS。真正决定流量直连还是代理的是代理规则和策略组。
+
+## 默认 DNS 配置逐项说明
+
+Clashoo 默认 DNS 以“Fake-IP + 国内 DNS 直连 + 国外 DNS 防污染”为目标。下面是默认配置中每一项的含义。
+
+| 设置项 | 默认值 | 作用 | 建议 |
+|---|---|---|---|
+| 启用 DNS 模块 | `1` | 让 Clashoo 内核接管 DNS 解析。关闭后，很多 Fake-IP 和分流能力会失效。 | 保持开启 |
+| DNS 监听端口 | `1053` | Clashoo 内核监听 DNS 的端口，dnsmasq / 防火墙会把 DNS 请求转到这里。 | 不冲突就不要改 |
+| 增强模式 | `fake-ip` | 使用 Fake-IP 机制，把需要代理的域名映射到虚拟 IP，再由内核还原域名转发。 | 推荐默认 |
+| Fake-IP 网段 | `198.18.0.1/16` | Fake-IP 使用的 IPv4 虚拟地址池。`198.18.0.0/15` 常用于测试网络，不会和公网冲突。 | 保持默认 |
+| IPv6 DNS | `false` | 控制内核解析域名时是否查询 AAAA 记录。关闭后更偏向 IPv4。 | IPv6 不稳定时关闭 |
+| 强制转发 DNS | `1` | 配合 dnsmasq / 防火墙，把客户端 DNS 请求转给 Clashoo。 | 保持开启 |
+| Fake-IP 过滤域名 | `*.lan`、`localhost.ptlogin2.qq.com` | 这些域名不走 Fake-IP，避免局域网域名或特殊登录域名异常。 | 保持默认，需要时再追加 |
+| Bootstrap DNS | `223.5.5.5`、`119.29.29.29` | 用来解析 DoH / DoT / DoQ 服务器本身的域名。必须尽量稳定，最好是纯 IP DNS。 | 保持默认或换成本地可用 DNS |
+| ECS 客户端子网 | `223.5.5.0/24` | 给上游 DNS 一个“客户端大概位置”，帮助 CDN 返回更合适的 IP。mihomo 写入 DNS URL 的 `ecs` 参数，sing-box 写入 `dns.client_subnet`。 | 可保持默认；懂网络再改 |
+| 强制覆盖 ECS | `0` | 开启后会覆盖 DNS 地址中已有的 ECS 参数。 | 默认关闭 |
+| Fallback GeoIP 过滤 | `1` | 用 GeoIP 判断 fallback 解析结果是否可信，减少污染结果被采用。 | 保持开启 |
+| Fallback IP CIDR | `240.0.0.0/4` | 过滤明显异常或保留地址段的解析结果。 | 保持默认 |
+| sing-box 独立 DNS 缓存 | `0` | 让 direct / proxy / fallback 等 DNS 角色使用独立缓存。适合复杂分流场景。 | 一般关闭 |
+
+## ECS 应该怎么填
+
+ECS 是 EDNS Client Subnet。它会在 DNS 请求中带上一个网段，让上游 DNS 知道“客户端大概在哪”，从而返回更合适的 CDN IP。
+
+| 写法 | 含义 | 适合场景 |
+|---|---|---|
+| `223.5.5.0/24` | 使用一个固定网段作为位置信息。Clashoo 默认值偏向国内解析稳定性。 | 默认使用 |
+| `116.22.33.0/24` | 用你的公网 IPv4 去掉最后一段后补 `/24`。例如公网 IP 是 `116.22.33.44`，就填这个。 | 想让 CDN 更贴近真实地区 |
+| `0.0.0.0/0` | 让内核或上游按自身能力处理客户端子网。不同内核和版本表现可能不同。 | 想自动处理时可测试 |
+| 留空 | 不主动写入 ECS。 | 对隐私敏感，或怀疑 ECS 导致解析异常 |
+
+注意：ECS 只影响 DNS 返回哪个 IP，不等于代理规则。ECS 填错可能导致 CDN 调度到不合适的地区。
+
+## 默认上游 DNS 角色
+
+Clashoo 把上游 DNS 分成不同角色，不同域名会走不同解析链。
+
+| 角色 | 默认值 | 用途 |
+|---|---|---|
+| 国内上游 DNS | `https://dns.alidns.com/dns-query`、`https://doh.pub/dns-query` | 解析国内域名，减少国内网站绕路 |
+| 节点域名解析专用 | `tls://1.1.1.1:853` | 解析代理节点服务器域名，避免节点域名被错误分流 |
+| 国外加密 DNS | `https://cloudflare-dns.com/dns-query`、`https://dns.google/dns-query` | 解析国外域名，降低污染影响 |
+| 直连域名解析 | `udp://223.5.5.5` | 明确直连的域名走国内 DNS |
+
+默认分流解析策略：
+
+| 匹配规则 | 默认使用 DNS | 含义 |
+|---|---|---|
+| `geosite:cn` | 阿里 DNS、腾讯 DNS | 国内域名用国内 DNS |
+| `geosite:geolocation-!cn` | Cloudflare DNS | 非中国域名用国外加密 DNS |
+
 ## 基础 DNS 与透明代理 DNS 劫持的区别
 
 | 维度 | 基础 DNS 设置：IPv6 解析 | 透明代理：IPv6 DNS 劫持 |
