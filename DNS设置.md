@@ -82,11 +82,11 @@ Clashoo 默认 DNS 以“Fake-IP + 国内 DNS 直连 + 国外 DNS 防污染”�
 | Fake-IP 网段 | `198.18.0.1/16` | Fake-IP 使用的 IPv4 虚拟地址池。`198.18.0.0/15` 常用于测试网络，不会和公网冲突。 | 保持默认 |
 | IPv6 DNS | `false` | 控制内核解析域名时是否查询 AAAA 记录。关闭后更偏向 IPv4。 | IPv6 不稳定时关闭 |
 | 强制转发 DNS | `1` | 配合 dnsmasq / 防火墙，把客户端 DNS 请求转给 Clashoo。 | 保持开启 |
-| Fake-IP 过滤域名 | `*.lan`、`localhost.ptlogin2.qq.com` | 这些域名不走 Fake-IP，避免局域网域名或特殊登录域名异常。 | 保持默认，需要时再追加 |
+| Fake-IP 过滤域名 | `*.lan`、`localhost.ptlogin2.qq.com`、`rule-set:cn_domain` | 这些域名不走 Fake-IP（走真实 IP），避免局域网域名异常；`rule-set:cn_domain` 让国内域名走真实 IP 直连，并用内置 `cn.mrs` 规则集替代 `geosite:cn`，免加载 10MB 的 geosite.dat、启动更快。填 `geosite:cn` 也会自动改用 cn.mrs。 | 保持默认，需要时再追加 |
 | Bootstrap DNS | `223.5.5.5`、`119.29.29.29` | 用来解析 DoH / DoT / DoQ 服务器本身的域名。必须尽量稳定，最好是纯 IP DNS。 | 保持默认或换成本地可用 DNS |
 | ECS 客户端子网 | `223.5.5.0/24` | 给上游 DNS 一个“客户端大概位置”，帮助 CDN 返回更合适的 IP。mihomo 写入 DNS URL 的 `ecs` 参数，sing-box 写入 `dns.client_subnet`。 | 可保持默认；懂网络再改 |
 | 强制覆盖 ECS | `0` | 开启后会覆盖 DNS 地址中已有的 ECS 参数。 | 默认关闭 |
-| Fallback GeoIP 过滤 | `1` | 用 GeoIP 判断 fallback 解析结果是否可信，减少污染结果被采用。 | 保持开启 |
+| Fallback GeoIP 过滤 | `0` | 是否用 GeoIP 校验 fallback 解析结果。默认关闭，避免冷启动依赖 GeoIP 数据库（MMDB）拖慢启动。 | 默认关闭即可 |
 | Fallback IP CIDR | `240.0.0.0/4` | 过滤明显异常或保留地址段的解析结果。 | 保持默认 |
 | sing-box 独立 DNS 缓存 | `0` | 让 direct / proxy / fallback 等 DNS 角色使用独立缓存。适合复杂分流场景。 | 一般关闭 |
 
