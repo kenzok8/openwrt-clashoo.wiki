@@ -84,7 +84,7 @@ Clashoo 默认 DNS 以“Fake-IP + 国内 DNS 直连 + 国外 DNS 防污染”�
 | 强制转发 DNS | `1` | 配合 dnsmasq / 防火墙，把客户端 DNS 请求转给 Clashoo。 | 保持开启 |
 | Fake-IP 过滤域名 | `*.lan`、`localhost.ptlogin2.qq.com`、`rule-set:cn_domain` | 这些域名不走 Fake-IP（走真实 IP），避免局域网域名异常；`rule-set:cn_domain` 让国内域名走真实 IP 直连，并用内置 `cn.mrs` 规则集替代 `geosite:cn`，免加载 10MB 的 geosite.dat、启动更快。填 `geosite:cn` 也会自动改用 cn.mrs。 | 保持默认，需要时再追加 |
 | Bootstrap DNS | `223.5.5.5`、`119.29.29.29` | 用来解析 DoH / DoT / DoQ 服务器本身的域名。必须尽量稳定，最好是纯 IP DNS。 | 保持默认或换成本地可用 DNS |
-| ECS 客户端子网 | `223.5.5.0/24` | 给上游 DNS 一个“客户端大概位置”，帮助 CDN 返回更合适的 IP。mihomo 写入 DNS URL 的 `ecs` 参数，sing-box 写入 `dns.client_subnet`。 | 可保持默认；懂网络再改 |
+| ECS 客户端子网 | 留空（推荐） | 给上游 DNS 一个“客户端大概位置”，帮助 CDN 返回更合适的 IP。mihomo 写入 DNS URL 的 `ecs` 参数，sing-box 写入 `dns.client_subnet`；清空则不写入。 | 默认留空即可；懂网络再填 |
 | 强制覆盖 ECS | `0` | 开启后会覆盖 DNS 地址中已有的 ECS 参数。 | 默认关闭 |
 | Fallback GeoIP 过滤 | `0` | 是否用 GeoIP 校验 fallback 解析结果。默认关闭，避免冷启动依赖 GeoIP 数据库（MMDB）拖慢启动。 | 默认关闭即可 |
 | Fallback IP CIDR | `240.0.0.0/4` | 过滤明显异常或保留地址段的解析结果。 | 保持默认 |
@@ -96,10 +96,10 @@ ECS 是 EDNS Client Subnet。它会在 DNS 请求中带上一个网段，让上�
 
 | 写法 | 含义 | 适合场景 |
 |---|---|---|
-| `223.5.5.0/24` | 使用一个固定网段作为位置信息。Clashoo 默认值偏向国内解析稳定性。 | 默认使用 |
+| 留空 | 不主动写入 ECS。Clashoo 默认就是留空。 | 默认推荐；对隐私敏感，或怀疑 ECS 导致解析异常 |
+| `223.5.5.0/24` | 用一个固定国内网段作为位置信息，解析更偏向国内 CDN。 | 想让国内解析更稳定 |
 | `116.22.33.0/24` | 用你的公网 IPv4 去掉最后一段后补 `/24`。例如公网 IP 是 `116.22.33.44`，就填这个。 | 想让 CDN 更贴近真实地区 |
 | `0.0.0.0/0` | 让内核或上游按自身能力处理客户端子网。不同内核和版本表现可能不同。 | 想自动处理时可测试 |
-| 留空 | 不主动写入 ECS。 | 对隐私敏感，或怀疑 ECS 导致解析异常 |
 
 注意：ECS 只影响 DNS 返回哪个 IP，不等于代理规则。ECS 填错可能导致 CDN 调度到不合适的地区。
 
